@@ -46,6 +46,45 @@ Write-Host "   • 当前方案: $Schema"
 Write-Host "   • 语言模型: $Model"
 Write-Host "   • 萌娘百科: $EnableMoe"
 
+# 同步仓库个人配置到用户目录
+#   仓库 (Rime_Config) 是配置的权威来源，%APPDATA%\Rime 只是运行目录。
+#   缺这一步时，在本仓库里改的 *.custom.yaml / *.dict.yaml 永远不会被部署采用，
+#   部署编译用的仍是用户目录里的旧副本。
+#   故意不覆盖 vault 管辖的文件 (snippets.custom.yaml、custom_phrase.txt)——
+#   那两个由 sync.ps1 以云端为权威镜像，update 只负责仓库 -> 运行目录。
+function Sync-LocalConfigs {
+    if (-not (Test-Path $ScriptDir)) { return }
+
+    # 1. 按 .rime_profile 重新渲染动态补丁 (.custom.yaml / 聚合词库 / 方案列表)
+    $Generator = Join-Path $ScriptDir "tools\rime_generator.py"
+    if ((Test-Path $Generator) -and (Get-Command python -ErrorAction SilentlyContinue)) {
+        & python $Generator 2>$null | Out-Null
+    }
+
+    # 2. 方案补丁与词典定义
+    $SkipFiles = @("squirrel.custom.yaml", "snippets.custom.yaml")
+    Get-ChildItem -Path $ScriptDir -Filter "*.custom.yaml" -File -ErrorAction SilentlyContinue |
+        Where-Object { $SkipFiles -notcontains $_.Name } |
+        ForEach-Object { Copy-Item -Path $_.FullName -Destination (Join-Path $RimeDir $_.Name) -Force }
+    Get-ChildItem -Path $ScriptDir -Filter "*.dict.yaml" -File -ErrorAction SilentlyContinue |
+        ForEach-Object { Copy-Item -Path $_.FullName -Destination (Join-Path $RimeDir $_.Name) -Force }
+
+    # 3. 符号表与 Snippets 模板
+    @("symbols_v.yaml", "snippets.yaml") | ForEach-Object {
+        $srcFile = Join-Path $ScriptDir $_
+        if (Test-Path $srcFile) { Copy-Item -Path $srcFile -Destination (Join-Path $RimeDir $_) -Force }
+    }
+
+    # 4. Lua 扩展
+    if (Test-Path (Join-Path $ScriptDir "lua")) {
+        $DstLua = Join-Path $RimeDir "lua"
+        if (-not (Test-Path $DstLua)) { New-Item -ItemType Directory -Path $DstLua -Force | Out-Null }
+        Copy-Item -Path (Join-Path $ScriptDir "lua\*") -Destination $DstLua -Recurse -Force
+    }
+
+    Write-Host "✅ 个人配置与动态补丁已同步到用户目录！" -ForegroundColor Green
+}
+
 # 1. 追更底座词库
 $TargetFwUrl = "https://github.com/gaboolic/rime-frost.git"
 if ($Framework -eq "rime-ice") {
@@ -137,7 +176,11 @@ if ($EnableMoe) {
 $CleanScript = Join-Path $ScriptDir "clean.ps1"
 if (Test-Path $CleanScript) { & $CleanScript -Quiet }
 
-# 5. 重新部署小狼毫
+# 5. 同步仓库个人配置到用户目录 (缺此步则仓库改动不会生效)
+Write-Host "⚙️  正在同步仓库个人配置与动态补丁..." -ForegroundColor Cyan
+Sync-LocalConfigs
+
+# 6. 重新部署小狼毫
 Write-Host "🔄 正在重新部署小狼毫..." -ForegroundColor Cyan
 $Deployer = Get-ChildItem -Path "${env:ProgramFiles(x86)}\Rime", "${env:ProgramFiles}\Rime" -Filter "WeaselDeployer.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($Deployer) {
