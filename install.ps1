@@ -231,7 +231,11 @@ if (Test-Path $TempFrost) { Remove-Item -Recurse -Force $TempFrost }
 
 if (Get-Command git -ErrorAction SilentlyContinue) {
     git clone --depth=1 $TargetFwUrl $TempFrost 2>$null
-    Copy-Item -Path (Join-Path $TempFrost "*") -Destination $RimeDir -Recurse -Force
+    # 上游底座自带同名 custom_phrase.txt（仅含一条示例），整包覆盖会抹掉用户短语
+    $ProtectedFiles = @("custom_phrase.txt", "snippets.custom.yaml")
+    Get-ChildItem -Path $TempFrost -Force |
+        Where-Object { $ProtectedFiles -notcontains $_.Name } |
+        Copy-Item -Destination $RimeDir -Recurse -Force
     if (Test-Path (Join-Path $TempFrost ".git")) {
         Copy-Item -Path (Join-Path $TempFrost ".git") -Destination $RimeDir -Recurse -Force
     }

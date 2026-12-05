@@ -76,7 +76,10 @@ local function load_yaml_snippets(filepath, default_quality)
         if not multiline_active then
             if s ~= "" and not s:match("^#") then
                 -- 1. 匹配触发前缀，如 /sh: 或 "/176": (支持行尾内联注释)
-                local trigger_match = raw:match("^([/%w_%-]+):%s*(#.*)?$") or raw:match('^"([/%w_%-]+)":%s*(#.*)?$')
+                --    注意：Lua 模式里 ? 只能作用于单个字符类，(...)? 会让整条匹配
+                --    静默返回 nil，所以必须先剥掉行尾注释，再匹配纯触发行。
+                local head = raw:gsub("%s+#.*$", "")
+                local trigger_match = head:match("^([/%w_%-]+):%s*$") or head:match('^"([/%w_%-]+)":%s*$')
                 if trigger_match then
                     cur_trigger = trigger_match
                     map[cur_trigger] = map[cur_trigger] or {}

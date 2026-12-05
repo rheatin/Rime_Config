@@ -296,8 +296,14 @@ for cu in "${CLONE_URLS[@]}"; do
   echo -e "   正在尝试拉取底座: $cu"
   if git clone --depth=1 "$cu" "$TEMP_FRAMEWORK" 2>/dev/null; then
     echo -e "${BLUE}📥 正在应用最新方案词库到 $RIME_DIR...${NC}"
-    cp -rf "$TEMP_FRAMEWORK/"* "$RIME_DIR/"
-    cp -rf "$TEMP_FRAMEWORK/.git" "$RIME_DIR/" 2>/dev/null || true
+    # 上游底座自带同名 custom_phrase.txt（仅含一条示例），整包覆盖会抹掉用户短语
+    for f in "$TEMP_FRAMEWORK"/* "$TEMP_FRAMEWORK"/.git; do
+      [ -e "$f" ] || continue
+      case "$(basename "$f")" in
+        custom_phrase.txt|snippets.custom.yaml) continue ;;
+      esac
+      cp -rf "$f" "$RIME_DIR/" 2>/dev/null || true
+    done
     echo -e "${GREEN}✅ 方案底座词库同步完成！${NC}"
     CLONE_SUCCESS=true
     break

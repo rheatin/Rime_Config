@@ -96,8 +96,14 @@ CLONE_URLS=(
 
 for cu in "${CLONE_URLS[@]}"; do
   if git clone --depth=1 "$cu" "$TEMP_FW" 2>/dev/null; then
-    cp -rf "$TEMP_FW/"* "$RIME_DIR/"
-    cp -rf "$TEMP_FW/.git" "$RIME_DIR/" 2>/dev/null || true
+    # 上游底座自带同名 custom_phrase.txt（仅含一条示例），整包覆盖会抹掉用户短语
+    for f in "$TEMP_FW"/* "$TEMP_FW"/.git; do
+      [ -e "$f" ] || continue
+      case "$(basename "$f")" in
+        custom_phrase.txt|snippets.custom.yaml) continue ;;
+      esac
+      cp -rf "$f" "$RIME_DIR/" 2>/dev/null || true
+    done
     echo -e "${GREEN}✅ 底座词库更新完成！${NC}"
     CLONE_SUCCESS=true
     break

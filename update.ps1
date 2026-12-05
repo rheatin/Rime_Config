@@ -98,10 +98,16 @@ if ($Framework -eq "rime-ice") {
 }
 
 $TempFw = Join-Path $env:TEMP "$([System.Guid]::NewGuid())"
+# 底座仓库里存在同名文件，绝不能让整包覆盖把用户数据冲掉。
+# 上游 rime-frost 自带一份只含「啊	a	3」的 custom_phrase.txt，
+# 整包复制会把用户几百条文本替换短语直接抹平（2026-11-20 已发生一次）。
+$ProtectedFiles = @("custom_phrase.txt", "snippets.custom.yaml")
 if (Get-Command git -ErrorAction SilentlyContinue) {
     git clone --depth=1 $TargetFwUrl $TempFw 2>$null
     if (Test-Path $TempFw) {
-        Copy-Item -Path (Join-Path $TempFw "*") -Destination $RimeDir -Recurse -Force
+        Get-ChildItem -Path $TempFw -Force |
+            Where-Object { $ProtectedFiles -notcontains $_.Name } |
+            Copy-Item -Destination $RimeDir -Recurse -Force
         Remove-Item -Recurse -Force $TempFw -ErrorAction SilentlyContinue
         Write-Host "✅ 底座词库更新完成！" -ForegroundColor Green
     }
