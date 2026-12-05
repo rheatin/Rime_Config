@@ -404,14 +404,20 @@ Get-ChildItem -Path $SourceDir -Filter "*.dict.yaml" -File -ErrorAction Silently
 $CustomSnippets = Join-Path $SourceDir "snippets.custom.yaml"
 if (Test-Path $CustomSnippets) {
     Copy-Item -Path $CustomSnippets -Destination (Join-Path $RimeDir "snippets.custom.yaml") -Force
-} elseif (Test-Path (Join-Path $SourceDir "snippets.custom.example.yaml")) {
+} elseif ((Test-Path (Join-Path $SourceDir "snippets.custom.example.yaml")) -and -not (Test-Path (Join-Path $RimeDir "snippets.custom.yaml"))) {
     Copy-Item -Path (Join-Path $SourceDir "snippets.custom.example.yaml") -Destination (Join-Path $RimeDir "snippets.custom.yaml") -Force
 }
 
 # 复制自定义短语 (优先使用个人短语，其次使用公开示例短语)
 $PhraseFile = Join-Path $SourceDir "custom_phrase.txt"
-if (-not (Test-Path $PhraseFile)) { $PhraseFile = Join-Path $SourceDir "custom_phrase.example.txt" }
-if (Test-Path $PhraseFile) {
+if (-not (Test-Path $PhraseFile)) {
+    if (Test-Path (Join-Path $RimeDir "custom_phrase.txt")) {
+        $PhraseFile = $null
+    } else {
+        $PhraseFile = Join-Path $SourceDir "custom_phrase.example.txt"
+    }
+}
+if ($PhraseFile -and (Test-Path $PhraseFile)) {
     Copy-Item -Path $PhraseFile -Destination (Join-Path $RimeDir "custom_phrase.txt") -Force
 }
 

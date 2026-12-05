@@ -536,7 +536,7 @@ if [ -d "$SCRIPT_DIR/lua" ]; then
 fi
 if [ -f "$SCRIPT_DIR/custom_phrase.txt" ]; then
   cp -f "$SCRIPT_DIR/custom_phrase.txt" "$RIME_DIR/"
-elif [ -f "$SCRIPT_DIR/custom_phrase.example.txt" ]; then
+elif [ -f "$SCRIPT_DIR/custom_phrase.example.txt" ] && [ ! -f "$RIME_DIR/custom_phrase.txt" ]; then
   cp -f "$SCRIPT_DIR/custom_phrase.example.txt" "$RIME_DIR/custom_phrase.txt"
 fi
 if [ -f "$SCRIPT_DIR/snippets.yaml" ]; then
@@ -544,7 +544,7 @@ if [ -f "$SCRIPT_DIR/snippets.yaml" ]; then
 fi
 if [ -f "$SCRIPT_DIR/snippets.custom.yaml" ]; then
   cp -f "$SCRIPT_DIR/snippets.custom.yaml" "$RIME_DIR/"
-elif [ -f "$SCRIPT_DIR/snippets.custom.example.yaml" ]; then
+elif [ -f "$SCRIPT_DIR/snippets.custom.example.yaml" ] && [ ! -f "$RIME_DIR/snippets.custom.yaml" ]; then
   cp -f "$SCRIPT_DIR/snippets.custom.example.yaml" "$RIME_DIR/snippets.custom.yaml"
 fi
 echo -e "${GREEN}✅ 个人配置应用成功！${NC}"

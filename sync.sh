@@ -526,6 +526,12 @@ elif [ -f "$RIME_DIR/snippets.custom.yaml" ]; then
   cp -f "$RIME_DIR/snippets.custom.yaml" "$SCRIPT_DIR/snippets.custom.yaml"
 fi
 
+# 4.5 合并完成后立即重新部署：让从云端 3-way merge 进来的私密片段/短语在当前进程内生效
+# （Squirrel --reload 会 finalize+initialize librime，Lua 与 yaml 一并重载；Weasel 侧常驻需另行重启）
+if [ -f "$SCRIPT_DIR/deploy.sh" ]; then
+  RIME_DIR="$RIME_DIR" QUIET=true bash "$SCRIPT_DIR/deploy.sh" || true
+fi
+
 mkdir -p "$SCRIPT_DIR/sync"
 if [ -d "$RIME_DIR/sync" ]; then
   cp -rf "$RIME_DIR/sync/"* "$SCRIPT_DIR/sync/" 2>/dev/null || true
