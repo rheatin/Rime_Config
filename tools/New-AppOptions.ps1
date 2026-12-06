@@ -85,12 +85,16 @@ if (Test-Path $WeaselCustom) {
     $inAppOptions = $false
     foreach ($line in (Get-Content $WeaselCustom -Encoding UTF8)) {
         if (-not $inAppOptions) {
-            if ($line -match '^\s*app_options:\s*$') { $inAppOptions = $true }
+            if ($line -match '^\s*app_options:\s*(#.*)?$') { $inAppOptions = $true }
             continue
         }
-        # patch: 下 app_options 的条目缩进为 4 空格
-        if ($line -match '^ {4}([^ #][^:]*):\s*$') {
-            $name = $Matches[1].Trim().Trim('"').ToLower()
+        # 遇到同级或更高层的配置项（如 style: 或 preset_color_schemes/...）即停止
+        if ($line -match '^ {0,2}[^ #\s][^:]*:') {
+            break
+        }
+        # patch: 下 app_options 的条目缩进为 4 空格（支持引号与行尾注释，如 weixin.exe: # 新版微信）
+        if ($line -match '^ {4}("[^"]+"|''[^'']+''|[^ #\s][^:#]*?)\s*:\s*(#.*)?$') {
+            $name = $Matches[1].Trim().Trim('"', "'").ToLower()
             if ($name) { [void]$existing.Add($name) }
         }
     }

@@ -8,15 +8,30 @@
     <array>
         <string>/bin/bash</string>
         <string>TARGET_SCRIPT_PATH</string>
+        <string>sync</string>
         <string>--auto</string>
     </array>
     <key>WatchPaths</key>
     <array>
-        <string>TARGET_SYNC_PATH</string>
         <string>TARGET_DEVICE_SYNC_PATH</string>
     </array>
+    <key>StartInterval</key>
+    <integer>3600</integer>
+    <key>RunAtLoad</key>
+    <true/>
     <key>ThrottleInterval</key>
-    <integer>5</integer>
+    <integer>15</integer>
+    <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>GIT_TERMINAL_PROMPT</key>
+        <string>0</string>
+        <key>HOME</key>
+        <string>TARGET_HOME_DIR</string>
+    </dict>
     <key>StandardOutPath</key>
     <string>/tmp/rime_sync.log</string>
     <key>StandardErrorPath</key>

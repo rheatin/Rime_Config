@@ -1,8 +1,4 @@
 patch:
-  # 全局默认设定：默认进入英文模式
-  ascii_mode: true
-  ascii_punct: false
-
   # 分应用中英文自动切换设定 (默认全局英文，仅聊天通讯与浏览器等特定应用自动切中文)
   app_options:
     # ─── 聊天与通讯软件 (自动切中文) ───
@@ -81,7 +77,7 @@ patch:
     candidate_text_color: 0x756e58         # 候选词深墨色：Solarized Base01
     comment_text_color: 0x98a12a           # 提示注释色：Solarized Cyan
     hilited_candidate_text_color: 0xffffff # 选中文字纯白
-    hilited_candidate_label_color: 0xffffff# 选中序号纯白
+    hilited_candidate_label_color: 0xffffff # 选中序号纯白
     hilited_candidate_back_color: 0x8236d3 # 胶囊紫红高亮底色
     hilited_comment_text_color: 0xe3f6fd
 

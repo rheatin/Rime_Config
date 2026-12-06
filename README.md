@@ -1,138 +1,125 @@
 # ❄️ Rime_Config
 
 <p align="center">
-  <b>白霜拼音 (rime-frost) + 万象语言模型 (Wanxiang LTS) + MoeType 萌娘百科 + Rheatin Solarized 昼夜双主题</b><br>
-  <i>全自动跨平台 Rime 方案 · AES-256 私密端到端云同步 · 拆字反查 · 盘古之白 · Snippets 片段引擎</i>
+  <b>声明式跨平台 Rime 运维与配置库 · 白霜 / 雾凇底座 + 万象语言模型 + Rheatin Solarized 昼夜双主题</b><br>
+  <i>Base &amp; Overlay + Lockfile 增量缓存 · 确定性 Git 透明加密 (AES-256-CTR + HMAC-SIV) · 单一统一入口 CLI · 零工作区污染</i>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-macOS%20%7C%20Windows%20%7C%20Linux-brightgreen?style=flat-square" alt="Platform">
-  <img src="https://img.shields.io/badge/Engine-Rime%20Frost-blue?style=flat-square" alt="Rime Frost">
-  <img src="https://img.shields.io/badge/Model-Wanxiang%20LTS%20400MB-purple?style=flat-square" alt="Wanxiang LTS">
-  <img src="https://img.shields.io/badge/Security-AES--256--CBC%20PBKDF2-red?style=flat-square" alt="AES-256 Encryption">
+  <img src="https://img.shields.io/badge/Architecture-Declarative%20Base%20%2B%20Overlay-blue?style=flat-square" alt="Architecture">
+  <img src="https://img.shields.io/badge/Model-Wanxiang%20LTS%20382MB-purple?style=flat-square" alt="Wanxiang LTS">
+  <img src="https://img.shields.io/badge/Security-AES--256--CTR%20%2B%20HMAC--SIV-red?style=flat-square" alt="AES-256-CTR + HMAC-SIV">
   <img src="https://img.shields.io/badge/Theme-Rheatin%20Solarized-orange?style=flat-square" alt="Solarized">
 </p>
 
 ---
 
-## ⚠️ 强烈建议：使用前请先 Fork 本仓库 / Please Fork First!
+## ⚠️ 使用前请先 Fork 本仓库 / Please Fork First
 
-> **中文**：本配置库内置了 **AES-256 双向私密云同步** 与 **GitHub Actions 自动化追更**。同步脚本会自动将您的个人词频与敏感自定义短语（手机、邮箱、住址等）加密并执行 `git push origin main`。
-> 若您直接克隆原仓库，因没有写权限会导致同步报错中断。**请务必点击右上角 `Fork` 到您自己的 GitHub 账号下**，并将安装命令中的用户名替换为您自己的账号！
+> **中文**：本仓库通过 Git 透明加密过滤器将您的个人短语、私密片段、个性化画像与跨端词频加密提交到 `origin main`。若直接克隆上游仓库，因无推送权限会导致同步失败。**请先点击右上角 `Fork` 到您的 GitHub 账号**，并将下方命令中的 `<YOUR_GITHUB_USERNAME>` 替换为您的用户名。
 >
-> **English**: This repository features **AES-256 end-to-end encrypted cloud sync** and **automated CI updates**. The sync script automatically encrypts your personal typing habits and custom phrases and pushes to `origin main`.
-> To have push permissions and protect your privacy, **please Fork this repository to your own GitHub account** before installation, and replace the username in the install command with your own!
+> **English**: This repository transparently encrypts your private phrases, snippets, profile, and userdb snapshots before pushing to `origin main`. Please **Fork this repository** to your own GitHub account first and replace `<YOUR_GITHUB_USERNAME>` in the commands below.
 
 ---
 
-## ✨ 核心特性 / Key Features
+## 🏗️ 核心架构 / Core Architecture
 
-- 🧠 **万象语言模型 (Wanxiang LTS 400MB)**：
-  - 内置 400MB N-gram 语法语言模型，整句拼音输入长句命中率大幅跃升！
-  - Built-in 400MB N-gram grammar model drastically improving long-sentence accuracy.
-- ❄️ **白霜拼音 (rime-frost) + MoeType 萌娘百科**：
-  - 整合计算机、历史、地理、成语等 20+ 专业细胞词库，挂载 16.5 万萌娘百科二次元纯增量词库。
-  - Integrated 20+ professional cellular vocabularies and 165k MoeType ACGN dictionaries.
-- 🧩 **`u` 模式部件拆字反查 (Radical Dismantle Lookup)**：
-  - 遇到生僻字直接拆解部件输入！如输入 `uhuohuohuo` 秒出 `焱`，`uriri` 出 `晶`，`uriumu` 出 `森`，`uniunian` 出 `犇`。
-  - Reverse lookup unfamiliar Chinese characters by typing sub-components prefixed with `u`.
-- 🔣 **正统 `v` 模式 + Symbols Nerd Font 符号回退**：
-  - 支持 `vfh`(符号)、`vjt`(箭头)、`vdw`(单位)、`vsz`(数字) 以及 `vhelp` 符号总表；内置 Nerd Font Mono 字体回退链，彻底杜绝特殊符号与开发者图标乱码。
-  - Authentic `v` mode with Symbols Nerd Font fallback, eliminating Unicode font rendering issues.
-- 📋 **全新 Snippets YAML 片段引擎 (公共模版 + 私密隔离)**：
-  - 敲 `/` 触发代码与文本模板（`/sh`、`/git`、`/curl`、`/diff` 等）；采用优雅的 `snippets.yaml`，原生支持 `|` 多行块文本。
-  - **支持个人私密扩展 (`snippets.custom.yaml`)**：完美解决原生输入法中手机号等**数字编码（如 `/176`、`/3210`）无法作为快捷短语输出的痛点**！私密信息由 AES-256 加密同步，公开仓库绝无泄漏风险。
-  - Snippets engine supporting public `snippets.yaml` and encrypted private `snippets.custom.yaml`.
-- 🔒 **AES-256-CBC 端到端加密云同步**：
-  - 个人词频（`sync/`）与真实短语（`custom_phrase.txt`）通过 OpenSSL AES-256 (PBKDF2) 加密为密文包 `vault.enc`，公开仓库绝无明文泄漏风险。
-  - Mac / Windows 本地凭密钥静默解密，兼顾开源分享与极致个人隐私。
-- 🎨 **Rheatin Solarized 昼夜双主题自适应**：
-  - 浅色模式自适应暖象牙白（Solarized Light），深色模式自适应毛玻璃深青墨底（Solarized Dark）。
-  - Adaptive day & night Solarized themes matching macOS and Windows system appearance.
-- 📐 **盘古之白优雅排版 (Pangu Spacing)**：
-  - 中英文/数字混输时（如 `使用 iPhone 16 打字`）自动优雅插入微间距空格，排版赏心悦目。
-- 🪟 **分应用中英文智能隔离**：
-  - 聊天软件与浏览器聚焦时自动切为中文；终端与代码编辑器强制锁定英文，终端自动关闭 inline 光标嵌入。
-  - Intelligent per-application ASCII switching: terminals/IDEs in English, chat/browsers in Chinese.
+### 1. Base & Overlay + Lockfile (`upstream.lock`)
+- **上游版本锁定**：GitHub Actions（`.github/workflows/update-upstream.yml`）每周自动查询 `rime-frost`、`rime-ice`、万象 LTS 语言模型（`wanxiang-lts-zh-hans.gram`）与 MoeType 萌娘百科词库的最新 Commit 与 SHA-256，只更新一份轻量的 `upstream.lock`。
+- **增量缓存与幂等对账**：本机引擎（`tools/rime_ctl.py`）将上游底座、大模型与去重后的 MoeType 产物缓存在系统缓存目录（macOS `~/Library/Caches/rime-config` / Windows `%LOCALAPPDATA%\rime-config\cache` / Linux `~/.cache/rime-config`），避免重复全量克隆与大文件拉取。
+- **零仓库污染**：`default.custom.yaml`、`rime_frost.custom.yaml`、`rime_frost.extended.dict.yaml` 等方案渲染产物**只在运行时动态生成并直接写入 Rime 用户目录**，仓库根目录永远保持纯净；若内容哈希与编译产物未变化，`apply` 自动跳过重新部署。
+
+### 2. 透明确定性 Git 加密 (`private/`)
+- **确定性认证加密 (AES-256-CTR + HMAC-SIV)**：通过 `.gitattributes` 为 `private/**` 配置 `filter=rime-crypt` 与 `diff=rime-crypt`（由纯 Python 3 标准库 + OpenSSL 驱动，零第三方依赖）。
+  - 相同明文永远产出完全一致的密文（头部标记 `RIMEENC1\n`），**未修改文件零 diff、零随机盐死循环提交**。
+  - 暂存时若密钥缺失，`git-clean` **强制熔断失败（Fail-Closed）**，绝不允许明文隐私进入 Git 对象库。
+  - `git diff` 经 `textconv` 自动渲染可读明文差异，同时仓库远端与 `.git` 对象库中 100% 存储密文。
+- **系统级凭据保管**：运行 `init` 时只需输入一次同步密码，派生密钥直接存入 **macOS Keychain (`rime-config-crypt`) / Windows DPAPI (`.crypt_key.dpapi`) / Linux Secret Service**——**`0` 明文密码文件落盘**。
+
+### 3. 清晰的数据权属与零冲突同步模型
+`private/` 目录按职责严格分区，彻底消除多端互踩与旧短语回潮：
+1. **`private/custom_phrase.txt`**：**macOS Send-Only（只读导出 iCloud `TextReplacements.db`）→ Windows / Linux Receive-Only（单向镜像应用）**。在 iPhone / iPad / Mac 系统设置中增删文本替换即全平台同步。
+2. **`private/sync/<device_id>/`**：**按设备 ID 分区隔离的 Rime `userdb` 词频快照**。每台设备只写自己的目录、只读远端其它设备目录交由 Rime 原生词频同步合并，绝无二进制/文本冲突。
+3. **`private/snippets.custom.yaml`、`private/profile.env`、`private/*.user.yaml`**：跨平台透明加密文本配置（个人私密片段、方案画像、前端样式个性化微调），支持直接编辑与可读 diff。
 
 ---
 
-## 🚀 一键快速安装 / One-Line Installation
+## 🚀 统一单一入口 CLI (`rime.sh` / `rime.ps1`)
 
-> 💡 提示：请将命令中的 `<YOUR_GITHUB_USERNAME>` 替换为您 Fork 后的 GitHub 用户名。
+### 全新设备一键安装 / One-Line Fresh Install
 
-### 1. macOS (鼠须管 Squirrel) & Linux (Fcitx5-rime)
-在终端中执行：
+> 将 `<YOUR_GITHUB_USERNAME>` 替换为您 Fork 后的 GitHub 用户名（也可通过环境变量 `RIME_REPO_URL` 指定任意仓库地址）。
 
+#### macOS (鼠须管 Squirrel) & Linux (Fcitx5-rime)
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/install.sh | bash
+RIME_REPO_URL="https://github.com/<YOUR_GITHUB_USERNAME>/Rime_Config.git" \
+  bash -c "$(curl -fsSL https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/rime.sh)"
 ```
+（或直接运行 `curl -fsSL https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/rime.sh | bash` 默认引导克隆并执行 `init`。）
 
-### 2. Windows (小狼毫 Weasel)
-在 PowerShell（管理员权限）中运行：
-
+#### Windows (小狼毫 Weasel)
+在 PowerShell 中运行：
 ```powershell
-irm https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/install.ps1 | iex
+$env:RIME_REPO_URL = "https://github.com/<YOUR_GITHUB_USERNAME>/Rime_Config.git"
+irm https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/rime.ps1 | iex
 ```
+
+### 日常命令速查表 / Daily Commands Reference
+
+| 命令 | 说明 | macOS / Linux | Windows (PowerShell) |
+| :--- | :--- | :--- | :--- |
+| **`init`** | 首次初始化/旧版升级：配置 Git 加密过滤器、解锁密钥、安装前端与字体、运行画像向导、注册后台同步并部署 | `./rime.sh init` | `.\rime.ps1 init` |
+| **`apply`** | 基于 `upstream.lock` + `private/profile.env` 幂等对账并按需编译部署（加 `--force` / `-Force` 强制重编） | `./rime.sh apply` | `.\rime.ps1 apply` |
+| **`sync`** | 双向增量加密同步（含文件锁与 15s 冷却保护，支持 `--auto` / `-Auto` 后台模式） | `./rime.sh sync` | `.\rime.ps1 sync` |
+| **`status`** | 一键检查平台、画像、上游锁缓存命中、密钥/过滤器、守护任务与编译产物健康状态 | `./rime.sh status` | `.\rime.ps1 status` |
+| **`update-lock`** | 手动查询上游最新 Commit 与 Release SHA-256 并刷新 `upstream.lock`（加 `--commit` 自动提交） | `./rime.sh update-lock` | `.\rime.ps1 update-lock` |
+| **`init --reset-key`** | 清除本机缓存密钥并重新输入同步口令（自动试解密仓库密文校验） | `./rime.sh init --reset-key` | `.\rime.ps1 init -ResetKey` |
 
 ---
 
-## ⌨️ 效率打字模式速查 / Typing Cheat Sheet
+## 🔄 已部署旧版设备的平滑升级指南
+
+如果您此前已在 macOS 或 Windows 上使用旧版脚本（`install.sh` / `sync.sh` / `vault.enc` / `sync_watcher.ps1`）完成部署，按以下两步即可**零数据丢失、无感切换**到新架构：
+
+### macOS 旧设备升级
+```bash
+cd ~/Rime_Config
+git pull --rebase origin main
+./rime.sh init
+```
+
+### Windows 旧设备升级
+```powershell
+cd $HOME\Rime_Config
+git pull --rebase origin main
+.\rime.ps1 init
+```
+
+### 升级过程自动完成的操作
+1. **凭据无感迁移与清理**：自动读取旧版 macOS Keychain（`rime-vault`）、Windows DPAPI（`.vault_pass.dpapi`）或遗留明文 `.vault_pass`，派生新密钥写入安全凭据库（`rime-config-crypt` / `.crypt_key.dpapi`），并**自动销毁旧明文 `.vault_pass`**。
+2. **密文透明解锁**：配置本地 `.git/config` 过滤器并自动将 `private/**` 透明解密还原到工作区，保留全部个人词频、短语、私密片段与画像。
+3. **本地大模型零流量复用**：若 Rime 用户目录中已存在与 `upstream.lock` SHA-256 一致的 `wanxiang-lts-zh-hans.gram`（~382MB），自动复用到本地缓存，无需重新下载。
+4. **后台守护进程自动替换**：
+   - **macOS**：自动卸载旧配置并重新注册新版 `~/Library/LaunchAgents/com.rheatin.rime.sync.plist`（指向 `rime.sh sync --auto`，仅监听本机 `sync/<device_id>` + 每小时定时拉取）。
+   - **Windows**：自动终止并清理旧版 `sync_watcher.ps1` 与启动目录 `RimeSyncWatcher.vbs/.lnk`，注册干净的 `RimeConfigPullSync`（每小时）与 `RimeConfigLogonSync`（登录时）计划任务。
+
+---
+
+## ⌨️ 效率特性与打字速查 / Features & Cheat Sheet
+
+- 🧠 **万象语言模型 (Wanxiang LTS)** + ❄️ **白霜 / 雾凇双底座可选** + 🌸 **MoeType 萌娘百科自动去重**
+- 🎨 **Rheatin Solarized 昼夜双主题自适应**（浅色暖象牙白 / 深色毛玻璃深青墨）+ 📐 **盘古之白自动微间距**
+- 🪟 **分应用中英文智能隔离**（终端与 IDE 强制英文、聊天软件自动中文；支持 `./tools/New-AppOptions.sh` / `tools\New-AppOptions.ps1` 一键增补）
 
 | 引导前缀 | 功能说明 | 输入示例 | 输出结果 |
 | :--- | :--- | :--- | :--- |
-| `u` | **部件拆字反查** | `uhuohuohuo`<br>`uriri`<br>`uriumu` | 焱<br>晶<br>森 |
-| `v` | **特殊符号系统** | `vfh`<br>`vjt`<br>`vdw`<br>`vhelp` | ❖, ✿, ★<br>➔, ➜, ⇄<br>℃, ㎡, ㎏<br>打开符号总表 |
-| `/` | **Snippets 片段展开** | `/sh`<br>`/git`<br>`/diff`<br>`/176` (私密短语) | 严谨 Bash 头部模板<br>Commit 前缀选项<br>Diff 高亮双线框<br>秒出个人真实手机号 |
-| `date` / `rq` | **日期快速输入** | `date` | `2026-09-20`, `2026年9月20日` |
-| `time` / `sj` | **当前时间** | `time` | `19:20:30`, `晚上 07:20` |
-| `ts` / `now` | **Unix 时间戳** | `ts` | `1789903230` (10位/13位) |
-| `uuid` | **随机 UUID v4** | `uuid` | `4f3c7e8a-2b1d-4f6e-9a0b-...` |
-| `R` | **金额与数字大写** | `R1234.56` | 壹仟贰佰叁拾肆元伍角陆分 |
-
----
-
-## 🔄 双向词频同步与日常维护 / Sync & Maintenance
-
-### 1. 核心架构与短语职责划分
-- **系统文本替换 (`custom_phrase.txt`)**：
-  - **100% 镜像苹果系统「文本替换 (iCloud)」**。
-  - 只要你在 iPhone、iPad 或 Mac 的系统设置中增删文本替换，Mac 端 `sync.sh` 会以 iCloud 数据库为**唯一权威源**自动导出并加密同步；
-  - Windows 端 `sync.ps1` 直接镜像拉取解密应用，**在 iOS/macOS 上删除即全平台删除，彻底终结“旧短语死灰复燃”的问题**！
-- **个人私密片段 (`snippets.custom.yaml`)**：
-  - 用于管理跨平台通用的私密数字快捷指令（如 `/176` 手机、`/3210` 身份证、`/mail` 私人邮箱、`/addr` 地址等）；
-  - 搭载 **Git 3-Way Merge (三路合并模型)**，两端独立增删均可智能融合，互不冲刷！
-
-### 2. 同步脚本参数全量速查表 (CLI Reference)
-
-| 操作目的 | 参数说明 | macOS 指令 | Windows 指令 |
-| :--- | :--- | :--- | :--- |
-| **日常极速同步** | 自动执行 Git 3-Way Merge 智能三路增量合并 | `./sync.sh` | `powershell .\sync.ps1` |
-| **详细排查日志** | 开启详细 Debug 模式，完整打印解密路径、体积与前缀列表 | `./sync.sh -v` | `powershell .\sync.ps1 -v` |
-| **指定文件强推** | 指定一个外部备份文件，完全覆盖本地并强制替换云端 | `./sync.sh --restore <文件路径>` | `powershell .\sync.ps1 -Restore <文件路径>` |
-| **本地权威强推** | 以当前本地为唯一权威，彻底跳过合并直接强推覆盖云端 | `./sync.sh --force-push` | `powershell .\sync.ps1 -ForcePush` |
-| **云端权威重置** | 以云端数据为唯一权威，放弃本地任何修改完全重置本地 | `./sync.sh --pull-force` | `powershell .\sync.ps1 -PullForce` |
-| **重置同步密码** | 清除本地凭据缓存，重新配置同步口令（带二次确认防输错） | `./sync.sh --reset-pass` | `powershell .\sync.ps1 -ResetPass` |
-
-### 3. 新增软件分应用中英文适配
-由于全局兜底（fallback）默认即为英文，未列出的应用无需配置；仅当您需要将某个应用设为**默认中文**或**终端防冲突模式**时运行：
-- **macOS**：运行 `./tools/New-AppOptions.sh -r`（仅扫描运行中），或使用 `-a` 一键安全合并进 `squirrel.custom.yaml` 并自动重载；
-- **Windows**：运行 `pwsh -File tools\New-AppOptions.ps1 -RunningOnly`。
-
-### 4. 自定义代码与私密短语 (Snippets)
-- **公共通用片段**：编辑根目录下的 `snippets.yaml`，公开分享给所有设备；
-- **个人私密片段 (手机号/身份证/真实邮箱/收件地址)**：
-  编辑 `snippets.custom.yaml`（参考公开模板 `snippets.custom.example.yaml`）。
-  此文件在本地拥有最高优先级覆盖，并通过 AES-256 (`vault.enc`) 自动加密同步，绝不上传到公开 GitHub！
-  
-  ```yaml
-  /176:
-    - text: "17600000000"
-      desc: 主力手机号
-  /addr:
-    - text: "某省某市某区某街道 张三 17600000000"
-      desc: 常用快递收件地址
-  ```
+| `u` | **部件拆字反查** | `uhuohuohuo` / `uriri` / `uriumu` | `焱` / `晶` / `森` |
+| `v` | **正统 `v` 模式符号** | `vfh` / `vjt` / `vdw` / `vhelp` | 符号 / 箭头 / 单位 / 符号总表 |
+| `/` | **Snippets 片段展开** | `/sh` / `/git` / `/diff` / `/176` | 代码模板与 `private/snippets.custom.yaml` 私密短语 |
+| `date` / `time` | **日期与当前时间** | `date` / `time` | `2026-12-06` / `19:20:30` |
+| `ts` / `uuid` | **时间戳与 UUID v4** | `ts` / `uuid` | 10 位/13 位时间戳 / 随机 UUID |
+| `R` | **金额与数字大写** | `R1234.56` | `壹仟贰佰叁拾肆元伍角陆分` |
 
 ---
 
@@ -140,30 +127,46 @@ irm https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/in
 
 ```text
 .
-├── install.sh                   # macOS & Linux 全自动装机部署脚本
-├── install.ps1                  # Windows (小狼毫) 全自动装机脚本
-├── clean.sh                    # 🧹 macOS/Linux 方案瘦身维护脚本 (初次安装时调用)
-├── clean.ps1                   # 🧹 Windows 小狼毫方案瘦身维护脚本
-├── sync.sh                      # 🔄 macOS/Linux 一键极速词频加密同步
-├── sync.ps1                     # 🔄 Windows 一键极速词频加密同步
-├── sync_watcher.ps1             # ⚡ Windows 后台变动监听守护服务
-├── custom_phrase.example.txt    # 📋 系统短语公开模板 (个人明文由 AES-256 vault.enc 加密)
-├── snippets.yaml                # 📋 Snippets 公共片段配置文件 (支持多行块文本)
-├── snippets.custom.example.yaml # 🔒 个人私密片段公开模板 (真实明文由 AES-256 vault.enc 加密)
-├── vault.enc                    # 🔒 AES-256 密文同步包 (包含私密短语、私密片段与用户词频)
-├── default.custom.yaml          # 默认方案 (rime_frost) 与中英切换设定
-├── squirrel.custom.yaml         # 鼠须管外观、分应用中英与 Rheatin Solarized 配色 (macOS)
-├── weasel.custom.yaml           # 小狼毫外观、分应用中英与 Rheatin Solarized 配色 (Windows)
-├── rime_frost.custom.yaml       # 白霜拼音行为定制、符号映射与万象语言模型挂载
-├── rime_frost.extended.dict.yaml# 聚合词库入口 (白霜核心 + 萌娘百科)
-├── symbols_v.yaml               # 正统 v 模式符号映射表
-├── fonts/                       # 思源宋体 Heavy & Symbols Nerd Font 字体库
+├── rime.sh                          # 🍎🐧 macOS / Linux 统一薄入口与远程引导脚本
+├── rime.ps1                         # 🪟 Windows PowerShell 统一薄入口与远程引导脚本
+├── upstream.lock                    # 📌 上游底座与二进制资源版本/SHA-256 锁文件
+├── .gitattributes                   # 🔒 为 private/** 绑定 filter=rime-crypt 透明确定性加密
+├── .gitignore                       # 🧹 屏蔽根目录运行时产物与本机密钥，保持仓库纯净
+├── .github/
+│   └── workflows/
+│       └── update-upstream.yml      # 🤖 GitHub Actions 每周自动刷新 upstream.lock
 ├── tools/
-│   ├── New-AppOptions.ps1       # 🪟 Windows: 扫描程序并生成 weasel app_options 片段
-│   └── New-AppOptions.sh        # 🍎 macOS: 扫描程序并生成/智能合并 squirrel app_options 片段
+│   ├── rime_ctl.py                  # ⚙️ 跨平台声明式运维、加密过滤器与同步引擎核心
+│   ├── rime_generator.py            # 🧩 基于画像动态渲染方案与聚合词库的纯函数引擎
+│   ├── New-AppOptions.sh            # 🍎 macOS 扫描并合并 squirrel app_options 工具
+│   └── New-AppOptions.ps1           # 🪟 Windows 扫描并生成 weasel app_options 工具
+├── private/                         # 🔐 端到端加密追踪目录（远端全密文，本机解锁后明文）
+│   ├── profile.env                  #    个人框架/方案/模型/词库偏好画像
+│   ├── custom_phrase.txt            #    iCloud 文本替换镜像（macOS Send-Only）
+│   ├── snippets.custom.yaml         #    个人私密代码与数字快捷片段
+│   ├── *.user.yaml                  #    （可选）个人前端外观微调覆写
+│   └── sync/<device_id>/            #    按设备 ID 隔离的 Rime userdb 词频快照
+├── lua/                             # 🌙 自定义 Lua 滤镜与翻译器
+│   ├── cn_en_spacer.lua             #    盘古之白中英文/数字自动空格
+│   ├── convert_ar_num_to_zh.lua     #    R 前缀金额与数字大写转换
+│   ├── date_translator.lua          #    日期、时间与时间戳翻译器
+│   ├── snippets.lua                 #    Snippets 多行 YAML 片段引擎
+│   └── uuid.lua                     #    随机 UUID v4 生成器
+├── fonts/                           # 🔤 思源宋体 Heavy & Symbols Nerd Font 字体库
 ├── docs/
-│   └── 分应用中英文切换.md       # 🪟 Weasel 与 Squirrel 分应用中英切换原理解析与自检
-├── sync/                        # 🧠 个人自造词与跨平台词频快照归档 (加密保护)
+│   └── 分应用中英文切换.md           # 📖 Weasel 与 Squirrel 分应用中英切换原理解析
+├── squirrel.custom.yaml             # 🍎 鼠须管外观、分应用中英与 Solarized 配色
+├── weasel.custom.yaml               # 🪟 小狼毫外观、分应用中英与 Solarized 配色
+├── rime_frost_aux.schema.yaml       # ❄️ 白霜辅助反查方案覆写
+├── rime_frost_aux.dict.yaml         # ❄️ 白霜辅助反查词库覆写
+├── snippets.yaml                    # 📋 公共通用 Snippets 片段库
+├── symbols_v.yaml                   # 🔣 正统 v 模式符号映射表
+├── com.rheatin.rime.sync.plist      # ⚡ macOS launchd 定时拉取与本机词频监听模板
+├── .rime_profile.example            # 📄 画像配置公开模板
+├── custom_phrase.example.txt        # 📄 自定义短语公开模板
+├── snippets.custom.example.yaml     # 📄 私密片段公开模板
+├── squirrel.user.example.yaml       # 📄 鼠须管个人微调公开模板
+├── weasel.user.example.yaml         # 📄 小狼毫个人微调公开模板
 └── README.md
 ```
 
@@ -171,4 +174,4 @@ irm https://raw.githubusercontent.com/<YOUR_GITHUB_USERNAME>/Rime_Config/main/in
 
 ## 📄 开源许可证 / License
 
-基于 [MIT License](LICENSE) 开源发布。词库与模型版权归各自原项目所有（白霜拼音、万象语言模型、MoeType）。
+基于 [MIT License](LICENSE) 开源发布。词库与语言模型版权归各自上游项目所有（`rime-frost`、`rime-ice`、`rime-wanxiang-data`、`MoeType`）。

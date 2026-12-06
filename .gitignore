@@ -1,13 +1,29 @@
-# 本地大体积或自动下载的临时词库
-moe.clean.dict.yaml
-moe.dedup.dict.yaml
+# ==============================================================================
+# Rime_Config .gitignore
+# 说明：private/** 受 .gitattributes 的 filter=rime-crypt 透明加密并正常纳入 Git 追踪，
+#       严禁将 private/ 加入忽略列表。以下仅忽略仓库根目录遗留/动态渲染产物与本机凭据。
+# ==============================================================================
 
-# 个人隐私脱敏保护 (明文短语与个人词频不入公开仓库)
-custom_phrase.txt
-snippets.custom.yaml
-.rime_profile
-*.user.yaml
-sync/
+# 根目录遗留私密/运行时文件（已迁移至加密追踪的 private/ 目录）
+/vault.enc
+/custom_phrase.txt
+/snippets.custom.yaml
+/.rime_profile
+/*.user.yaml
+/sync/
+/build/
+
+# 动态渲染与上游词库产物（运行时仅写入 RIME_DIR，禁止污染仓库根目录）
+/default.custom.yaml
+/rime_frost.custom.yaml
+/rime_frost_double_pinyin*.custom.yaml
+/rime_frost_wubi86.custom.yaml
+/rime_ice.custom.yaml
+/rime_frost.extended.dict.yaml
+/moe.dict.yaml
+/moe.*.dict.yaml
+
+# 本地密钥、临时加密文件与遗留凭据
 *.key
 *.enc.tmp
 .rime_vault_key
@@ -15,12 +31,11 @@ sync/
 .vault_pass*
 .vault_base*
 
-# 系统与开发工具垃圾
+# 系统、Python 与 Rime 运行时杂项
 .DS_Store
 *.tmp
 *.bak
 __pycache__/
 *.pyc
-tools/*.generated.yaml
 installation.yaml
 user.yaml

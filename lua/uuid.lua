@@ -1,5 +1,5 @@
 local function yield_cand(seg, text)
-	local cand = Candidate("", seg.start, seg._end, text, "")
+	local cand = Candidate("uuid", seg.start, seg._end, text, "")
 	cand.quality = 100
 	yield(cand)
 end
@@ -34,11 +34,12 @@ local M = {}
 
 function M.init(env)
 	randomseed(math.floor(os.time() + os.clock() * 1000))
-	M.uuid = env.engine.schema.config:get_string(env.name_space:gsub("^*", "")) or "uuid"
+	local ns = (env.name_space or "uuid"):gsub("^%*", "")
+	env.uuid_trigger = env.engine.schema.config:get_string(ns) or "uuid"
 end
 
-function M.func(input, seg, _)
-	if input == M.uuid then
+function M.func(input, seg, env)
+	if input == (env.uuid_trigger or "uuid") then
 		local id = generate_uuid_v4()
 		yield_cand(seg, id)
 		yield_cand(seg, string.upper(id))

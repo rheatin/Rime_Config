@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-06T13:15:00Z",
+  "frameworks": {
+    "rime-frost": {
+      "repo": "https://github.com/gaboolic/rime-frost.git",
+      "branch": "master",
+      "commit": "bfe0b3f918abc100283f452a671ed9d12a604950",
+      "archive_url": "https://github.com/gaboolic/rime-frost/archive/bfe0b3f918abc100283f452a671ed9d12a604950.tar.gz"
+    },
+    "rime-ice": {
+      "repo": "https://github.com/iDvel/rime-ice.git",
+      "branch": "main",
+      "commit": "88bf44d41b4f33ed2578b896e9d9606b572f7592",
+      "archive_url": "https://github.com/iDvel/rime-ice/archive/88bf44d41b4f33ed2578b896e9d9606b572f7592.tar.gz"
+    }
+  },
+  "assets": {
+    "wanxiang_lts": {
+      "name": "wanxiang-lts-zh-hans.gram",
+      "release_api": "https://api.github.com/repos/amzxyz/rime-wanxiang-data/releases/tags/LTS",
+      "url": "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram",
+      "sha256": "9f521bdb673cd6b75d48c720955b4fdccc0dcdf746bde605b810026e54448a2f"
+    },
+    "moetype": {
+      "name": "toneless_moe.dict.yaml",
+      "release_api": "https://api.github.com/repos/suiginko/moetype/releases/latest",
+      "url": "https://github.com/suiginko/moetype/releases/download/20261025/toneless_moe.dict.yaml",
+      "sha256": "f01d1cc837bedb628dff909c5c970ce0efec02648c4ec7a8327fd7365e7571dd"
+    }
+  }
+}

@@ -165,14 +165,14 @@ def get_existing_app_options(yaml_path):
         with open(yaml_path, "r", encoding="utf-8") as f:
             in_app_options = False
             for line in f:
-                if re.match(r"^\s*app_options:\s*$", line):
+                if re.match(r"^\s*app_options:\s*(?:#.*)?$", line):
                     in_app_options = True
                     continue
                 if in_app_options:
-                    # 如果到达同级或上一级 key (例如 style:)
-                    if re.match(r"^ {0,2}[a-zA-Z0-9_]+:\s*$", line):
+                    # 如果到达同级或上一级 key (例如 style: 或 preset_color_schemes/...，兼容行尾注释)
+                    if re.match(r"^ {0,2}[^ #\s][^:]*:", line):
                         break
-                    m = re.match(r"^ {4}([^ #][^:]*):\s*$", line)
+                    m = re.match(r'^ {4}("[^"]+"|\'[^\']+\'|[^ #\s][^:#]*?)\s*:\s*(?:#.*)?$', line)
                     if m:
                         bid = m.group(1).strip().strip("\"'")
                         existing[bid.lower()] = bid
@@ -387,7 +387,7 @@ def main():
             content = f.read()
 
         # 找到 style: 节点位置插入，保证在 app_options 区块内部末尾
-        style_match = re.search(r"\n( {2}style:\s*\n)", content)
+        style_match = re.search(r"\n( {2}style:\s*(?:#.*)?\n)", content)
         if style_match:
             insert_pos = style_match.start()
             new_content = content[:insert_pos] + "\n" + yaml_content + "\n\n" + content[insert_pos+1:]
@@ -399,20 +399,28 @@ def main():
 
         print(f"{GREEN}🎉 成功合并 {total_candidates} 个应用配置到: {yaml_path}{RESET}")
 
-        user_rime = os.path.expanduser("~/Library/Rime")
-        if os.path.isdir(user_rime):
-            dest = os.path.join(user_rime, "squirrel.custom.yaml")
-            shutil.copyfile(yaml_path, dest)
-            print(f"{GREEN}🚀 已自动同步更新至: {dest}{RESET}")
+        rime_cli = os.path.join(repo_root, "rime.sh")
+        if os.path.isfile(rime_cli):
+            print(f"{CYAN}🔄 正在通过 rime.sh apply 同步并重载配置...{RESET}")
+            try:
+                subprocess.run(["bash", rime_cli, "apply"], check=False)
+            except Exception as e:
+                print(f"{YELLOW}⚠️ 调用 rime.sh apply 异常：{e}{RESET}")
+        else:
+            user_rime = os.path.expanduser("~/Library/Rime")
+            if os.path.isdir(user_rime):
+                dest = os.path.join(user_rime, "squirrel.custom.yaml")
+                shutil.copyfile(yaml_path, dest)
+                print(f"{GREEN}🚀 已自动同步更新至: {dest}{RESET}")
 
-            squirrel_bin = "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
-            if os.path.exists(squirrel_bin):
-                print(f"{CYAN}🔄 正在重新加载 Squirrel (鼠须管)...{RESET}")
-                try:
-                    subprocess.run([squirrel_bin, "--reload"], check=False)
-                    print(f"{GREEN}✅ Squirrel 配置重载成功！{RESET}")
-                except Exception as e:
-                    print(f"{YELLOW}⚠️ 重载命令触发异常：{e}{RESET}")
+                squirrel_bin = "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
+                if os.path.exists(squirrel_bin):
+                    print(f"{CYAN}🔄 正在重新加载 Squirrel (鼠须管)...{RESET}")
+                    try:
+                        subprocess.run([squirrel_bin, "--reload"], check=False)
+                        print(f"{GREEN}✅ Squirrel 配置重载成功！{RESET}")
+                    except Exception as e:
+                        print(f"{YELLOW}⚠️ 重载命令触发异常：{e}{RESET}")
         return
 
     # 默认输出到终端屏幕

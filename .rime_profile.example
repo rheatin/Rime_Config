@@ -1,0 +1,25 @@
+# ==============================================================================
+# Rime 用户个性化偏好画像模板 (.rime_profile.example)
+# 说明：
+#   实际生效的个人画像保存在 private/profile.env（由 Git Filter 自动加密同步）。
+#   运行 `./rime.sh init` 可通过交互式向导生成，或手动复制为 private/profile.env。
+# ==============================================================================
+
+# 底座框架: rime-frost (白霜拼音) | rime-ice (雾凇拼音) | custom (自定义仓库)
+RIME_FRAMEWORK="rime-frost"
+
+# 自定义底座仓库 URL（仅当 RIME_FRAMEWORK="custom" 时生效，例如 https://github.com/owner/repo.git）
+RIME_CUSTOM_REPO=""
+
+# 主输入方案 ID:
+#   rime-frost: rime_frost | rime_frost_double_pinyin_flypy | rime_frost_double_pinyin | rime_frost_double_pinyin_mspy | rime_frost_wubi86
+#   rime-ice:   rime_ice
+RIME_SCHEMA="rime_frost"
+
+# AI 语法语言模型: wanxiang_lts (万象 LTS ~382MB) | none (关闭)
+RIME_MODEL="wanxiang_lts"
+
+# 可选扩展词库开关 (true | false)
+RIME_ENABLE_MOE=false
+RIME_ENABLE_CELLS=false
+RIME_ENABLE_TENCENT=true
