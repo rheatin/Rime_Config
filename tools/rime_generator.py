@@ -711,6 +711,14 @@ def generate_all(profile: Dict[str, str], out_dir: str) -> List[str]:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, 'reconfigure', None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding='utf-8', errors='replace')
+            except Exception:
+                pass
+
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     default_profile = os.path.join(repo_root, '.rime_profile')
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import ctypes
 import datetime
 import fnmatch
 import getpass
@@ -66,6 +67,8 @@ KEYCHAIN_SERVICE_LEGACY = "rime-vault"
 SYNC_COOLDOWN_SECONDS = 15.0
 GITHUB_MIRRORS = ("", "https://ghproxy.net/", "https://ghfast.top/")
 USER_AGENT = "RimeConfig-Ctl/2.0"
+
+_WEASEL_STOPPED_FOR_UNLOCK = False
 
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
@@ -218,53 +221,62 @@ def find_openssl() -> str:
     raise RuntimeError("未找到 OpenSSL 可执行文件，请确保已安装 openssl 或 Git for Windows。")
 
 
-def _dpapi_protect_windows(secret_text: str, out_path: Path) -> bool:
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    ps_cmd = (
-        "Add-Type -AssemblyName System.Security; "
-        "$bytes = [System.Text.Encoding]::UTF8.GetBytes($env:_RIME_DPAPI_SECRET); "
-        "$enc = [System.Security.Cryptography.ProtectedData]::Protect("
-        "$bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); "
-        "[System.IO.File]::WriteAllBytes($env:_RIME_DPAPI_PATH, $enc)"
-    )
-    env = dict(os.environ)
-    env["_RIME_DPAPI_SECRET"] = secret_text
-    env["_RIME_DPAPI_PATH"] = str(out_path)
+def _run_powershell_encoded(
+    script: str,
+    env: Optional[Dict[str, str]] = None,
+    timeout: int = 30,
+) -> subprocess.CompletedProcess[str]:
     ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell.exe"
-    proc = subprocess.run(
-        [ps_exe, "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return subprocess.run(
+        [ps_exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
         env=env,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        timeout=15,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=timeout,
         check=False,
     )
+
+
+def _dpapi_protect_windows(secret_text: str, out_path: Path) -> bool:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    ps_script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.Security\n"
+        "$bytes = [Convert]::FromBase64String($env:_RIME_DPAPI_B64)\n"
+        "$enc = [System.Security.Cryptography.ProtectedData]::Protect("
+        "$bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)\n"
+        "[System.IO.File]::WriteAllBytes($env:_RIME_DPAPI_PATH, $enc)\n"
+    )
+    env = dict(os.environ)
+    env["_RIME_DPAPI_B64"] = base64.b64encode(secret_text.encode("utf-8")).decode("ascii")
+    env["_RIME_DPAPI_PATH"] = str(out_path)
+    proc = _run_powershell_encoded(ps_script, env=env, timeout=15)
     return proc.returncode == 0 and out_path.is_file()
 
 
 def _dpapi_unprotect_windows(in_path: Path) -> Optional[str]:
     if not in_path.is_file():
         return None
-    ps_cmd = (
-        "Add-Type -AssemblyName System.Security; "
-        "$enc = [System.IO.File]::ReadAllBytes($env:_RIME_DPAPI_PATH); "
+    ps_script = (
+        "$ErrorActionPreference = 'Stop'\n"
+        "Add-Type -AssemblyName System.Security\n"
+        "$enc = [System.IO.File]::ReadAllBytes($env:_RIME_DPAPI_PATH)\n"
         "$dec = [System.Security.Cryptography.ProtectedData]::Unprotect("
-        "$enc, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser); "
-        "[Console]::Out.Write([System.Text.Encoding]::UTF8.GetString($dec))"
+        "$enc, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)\n"
+        "[Console]::Out.Write([Convert]::ToBase64String($dec))\n"
     )
     env = dict(os.environ)
     env["_RIME_DPAPI_PATH"] = str(in_path)
-    ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell.exe"
-    proc = subprocess.run(
-        [ps_exe, "-NoProfile", "-NonInteractive", "-Command", ps_cmd],
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=15,
-        check=False,
-    )
+    proc = _run_powershell_encoded(ps_script, env=env, timeout=15)
     if proc.returncode == 0 and proc.stdout:
-        return proc.stdout.strip()
+        try:
+            raw_bytes = base64.b64decode(proc.stdout.strip().encode("ascii"))
+            return raw_bytes.decode("utf-8").strip()
+        except Exception:
+            return None
     return None
 
 
@@ -316,6 +328,8 @@ def save_crypt_key(key_hex: str, rime_dir: Optional[Path] = None) -> bool:
                 ],
                 input=key_hex,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 timeout=10,
@@ -375,6 +389,8 @@ def _read_os_crypt_key(rime_dir: Path) -> Optional[str]:
                 ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE_NEW, "-w"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
                 check=False,
             )
@@ -393,6 +409,8 @@ def _read_os_crypt_key(rime_dir: Path) -> Optional[str]:
                 ["secret-tool", "lookup", "service", KEYCHAIN_SERVICE_NEW],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
                 check=False,
             )
@@ -422,6 +440,8 @@ def _migrate_legacy_passphrase(rime_dir: Path) -> Optional[str]:
                 ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE_LEGACY, "-w"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
                 check=False,
             )
@@ -636,6 +656,8 @@ def configure_git_filters(repo_root: Path = REPO_ROOT) -> bool:
             ["git", "-C", str(repo_root), "config", "--local", k, v],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode != 0:
@@ -689,6 +711,8 @@ def _query_git_head_commit(repo_url: str, branch: str) -> Optional[str]:
         ["git", "ls-remote", repo_url, f"refs/heads/{branch}"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         timeout=30,
         check=False,
     )
@@ -995,6 +1019,8 @@ def _ensure_framework_cache(
                     ["git", "clone", "--depth=1", clone_url, str(git_tmp)],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     timeout=180,
                     check=False,
                 )
@@ -1243,10 +1269,14 @@ ALWAYS_REDUNDANT_PATTERNS = (
     "stroke*",
     "t9.*",
     "rime_frost_t9.*",
+    "rime_frost_14key*",
+    "rime_frost_stroke_t9*",
     "melt_eng_t9.*",
     "rime_frost_moqi*",
     "zh-moqi.gram",
     "luna_pinyin.*",
+    "luna_quanpin*",
+    "terra_pinyin*",
     "cn_dicts_common",
     "cn_dicts_wb",
     "symbols_caps_v.yaml",
@@ -1305,6 +1335,28 @@ def is_redundant_entry(name: str, active_schema: str, plat: str) -> bool:
 # 幂等文件对账 (apply)
 # ------------------------------------------------------------------------------
 
+def _stop_weasel_processes_windows() -> None:
+    global _WEASEL_STOPPED_FOR_UNLOCK
+    if os.name != "nt":
+        return
+    for img in ("WeaselDeployer.exe", "WeaselServer.exe"):
+        subprocess.run(
+            ["taskkill", "/F", "/IM", img],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    _WEASEL_STOPPED_FOR_UNLOCK = True
+    time.sleep(0.5)
+
+
+def _unlock_weasel_once_windows() -> bool:
+    if os.name != "nt" or _WEASEL_STOPPED_FOR_UNLOCK:
+        return False
+    _stop_weasel_processes_windows()
+    return True
+
+
 def sync_file_if_changed(src: Path, dst: Path, fast_large: bool = False) -> bool:
     if dst.is_file():
         src_st = src.stat()
@@ -1319,7 +1371,13 @@ def sync_file_if_changed(src: Path, dst: Path, fast_large: bool = False) -> bool
     tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}"
     try:
         shutil.copy2(src, tmp)
-        os.replace(tmp, dst)
+        try:
+            os.replace(tmp, dst)
+        except PermissionError:
+            if _unlock_weasel_once_windows():
+                os.replace(tmp, dst)
+            else:
+                raise
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
@@ -1335,7 +1393,13 @@ def write_bytes_if_changed(data: bytes, dst: Path) -> bool:
     tmp = dst.parent / f".{dst.name}.tmp.{os.getpid()}"
     try:
         tmp.write_bytes(data)
-        os.replace(tmp, dst)
+        try:
+            os.replace(tmp, dst)
+        except PermissionError:
+            if _unlock_weasel_once_windows():
+                os.replace(tmp, dst)
+            else:
+                raise
     finally:
         if tmp.exists():
             tmp.unlink(missing_ok=True)
@@ -1345,10 +1409,20 @@ def write_bytes_if_changed(data: bytes, dst: Path) -> bool:
 def remove_if_exists(path: Path) -> bool:
     if not path.exists() and not path.is_symlink():
         return False
-    if path.is_dir() and not path.is_symlink():
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+
+    def _do_remove() -> None:
+        if path.is_dir() and not path.is_symlink():
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+
+    try:
+        _do_remove()
+    except PermissionError:
+        if _unlock_weasel_once_windows():
+            _do_remove()
+        else:
+            raise
     return True
 
 
@@ -1431,39 +1505,153 @@ def check_build_artifacts(rime_dir: Path, plat: str, strict_frontend: bool = Tru
     return (len(missing) == 0), missing
 
 
-def _ensure_macos_enabled_input_source(quiet: bool = False) -> bool:
+def _is_macos_squirrel_enabled() -> bool:
+    """检查鼠须管是否已在 macOS 启用输入源中（优先查实时 Carbon TIS，回退 defaults）。"""
+    try:
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+        cf.CFStringGetCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+        cf.CFStringGetCString.restype = ctypes.c_bool
+        cf.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+        cf.CFArrayGetCount.restype = ctypes.c_long
+        cf.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        cf.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+        cf.CFRelease.argtypes = [ctypes.c_void_p]
+        cf.CFRelease.restype = None
+
+        carbon.TISCreateInputSourceList.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+        carbon.TISCreateInputSourceList.restype = ctypes.c_void_p
+        carbon.TISGetInputSourceProperty.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        carbon.TISGetInputSourceProperty.restype = ctypes.c_void_p
+
+        kID = ctypes.c_void_p.in_dll(carbon, "kTISPropertyInputSourceID").value
+        arr = carbon.TISCreateInputSourceList(None, False)
+        if arr:
+            try:
+                count = cf.CFArrayGetCount(arr)
+                buf = ctypes.create_string_buffer(256)
+                for i in range(count):
+                    src = cf.CFArrayGetValueAtIndex(arr, i)
+                    prop = carbon.TISGetInputSourceProperty(src, kID) if src else None
+                    if prop and cf.CFStringGetCString(prop, buf, 256, 0x08000100):
+                        if "im.rime.inputmethod.Squirrel" in buf.value.decode("utf-8", errors="ignore"):
+                            return True
+            finally:
+                cf.CFRelease(arr)
+    except Exception:
+        pass
+
     proc = subprocess.run(
         ["defaults", "read", "com.apple.HIToolbox", "AppleEnabledInputSources"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
-    if "im.rime.inputmethod.Squirrel" not in proc.stdout:
-        log_info("⚠️ 鼠须管未在用户启用输入源列表中，正在自动注册...", quiet=quiet)
-        subprocess.run(
-            [
-                "defaults",
-                "write",
-                "com.apple.HIToolbox",
-                "AppleEnabledInputSources",
-                "-array-add",
-                '{InputSourceKind = "Input Mode"; "Bundle ID" = "im.rime.inputmethod.Squirrel"; "Input Mode" = "im.rime.inputmethod.Squirrel.Hans";}',
-            ],
-            check=False,
-        )
-        subprocess.run(["killall", "TextInputMenuAgent"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-        time.sleep(1)
+    return "im.rime.inputmethod.Squirrel" in proc.stdout
 
-    verify = subprocess.run(
-        ["defaults", "read", "com.apple.HIToolbox", "AppleEnabledInputSources"],
-        capture_output=True,
-        text=True,
+
+def _ensure_macos_enabled_input_source(quiet: bool = False) -> bool:
+    if _is_macos_squirrel_enabled():
+        return True
+
+    log_info("⚠️ 鼠须管未在用户启用输入源列表中，正在自动注册...", quiet=quiet)
+    subprocess.run(
+        [
+            "defaults",
+            "write",
+            "com.apple.HIToolbox",
+            "AppleEnabledInputSources",
+            "-array-add",
+            '{InputSourceKind = "Input Mode"; "Bundle ID" = "im.rime.inputmethod.Squirrel"; "Input Mode" = "im.rime.inputmethod.Squirrel.Hans";}',
+        ],
         check=False,
     )
-    return "im.rime.inputmethod.Squirrel" in verify.stdout
+    subprocess.run(["killall", "TextInputMenuAgent"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    time.sleep(1)
+    return _is_macos_squirrel_enabled()
 
 
-def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False) -> bool:
+def _select_macos_squirrel_input_source(
+    target_id: str = "im.rime.inputmethod.Squirrel.Hans",
+    quiet: bool = False,
+) -> bool:
+    """使用 macOS Carbon TIS API 启用并选中鼠须管输入源。"""
+    try:
+        cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+
+        kCFStringEncodingUTF8 = 0x08000100
+
+        cf.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cf.CFStringCreateWithCString.restype = ctypes.c_void_p
+        cf.CFDictionaryCreate.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_long,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        cf.CFDictionaryCreate.restype = ctypes.c_void_p
+        cf.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+        cf.CFArrayGetCount.restype = ctypes.c_long
+        cf.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        cf.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+        cf.CFRelease.argtypes = [ctypes.c_void_p]
+        cf.CFRelease.restype = None
+
+        carbon.TISCreateInputSourceList.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+        carbon.TISCreateInputSourceList.restype = ctypes.c_void_p
+        carbon.TISEnableInputSource.argtypes = [ctypes.c_void_p]
+        carbon.TISEnableInputSource.restype = ctypes.c_int32
+        carbon.TISSelectInputSource.argtypes = [ctypes.c_void_p]
+        carbon.TISSelectInputSource.restype = ctypes.c_int32
+
+        kTISPropertyInputSourceID = ctypes.c_void_p.in_dll(carbon, "kTISPropertyInputSourceID").value
+        key_cb = ctypes.addressof(ctypes.c_byte.in_dll(cf, "kCFTypeDictionaryKeyCallBacks"))
+        val_cb = ctypes.addressof(ctypes.c_byte.in_dll(cf, "kCFTypeDictionaryValueCallBacks"))
+
+        cf_target = cf.CFStringCreateWithCString(None, target_id.encode("utf-8"), kCFStringEncodingUTF8)
+        if not cf_target:
+            return False
+
+        cf_dict = None
+        src_list = None
+        try:
+            keys = (ctypes.c_void_p * 1)(kTISPropertyInputSourceID)
+            vals = (ctypes.c_void_p * 1)(cf_target)
+            cf_dict = cf.CFDictionaryCreate(None, keys, vals, 1, key_cb, val_cb)
+            if not cf_dict:
+                return False
+
+            src_list = carbon.TISCreateInputSourceList(cf_dict, True)
+            if not src_list or cf.CFArrayGetCount(src_list) < 1:
+                return False
+
+            src = cf.CFArrayGetValueAtIndex(src_list, 0)
+            if not src:
+                return False
+
+            carbon.TISEnableInputSource(src)
+            status = carbon.TISSelectInputSource(src)
+            if status == 0:
+                log_info(f"⌨️ 已激活 macOS 输入源: {target_id}", quiet=quiet)
+                return True
+            return False
+        finally:
+            if src_list:
+                cf.CFRelease(src_list)
+            if cf_dict:
+                cf.CFRelease(cf_dict)
+            cf.CFRelease(cf_target)
+    except Exception:
+        return False
+
+
+def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False, force: bool = False) -> bool:
     custom_dir = is_custom_rime_dir(rime_dir, plat)
 
     if plat == "Darwin":
@@ -1481,12 +1669,17 @@ def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False) -> bool:
             return False
 
         build_dir = rime_dir / "build"
+        if force and build_dir.is_dir():
+            for entry in list(build_dir.iterdir()):
+                remove_if_exists(entry)
         build_dir.mkdir(parents=True, exist_ok=True)
         log_info(f"🔧 正在编译 Rime 方案与词库 -> {build_dir} ...", quiet=quiet)
         proc = subprocess.run(
             [str(deployer), "--build", str(rime_dir), str(shared_dir), str(build_dir)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode != 0:
@@ -1501,8 +1694,8 @@ def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False) -> bool:
         # Squirrel GUI --reload 固定作用于 ~/Library/Rime；自定义测试 RIME_DIR 时跳过 GUI 干扰
         if not custom_dir:
             sq_yaml = build_dir / "squirrel.yaml"
-            pre_mtime = sq_yaml.stat().st_mtime if sq_yaml.is_file() else 0.0
-            trigger_time = time.time()
+            # 始终移除旧的 build/squirrel.yaml，防止因 last_build_time 已更新导致 Squirrel --reload 跳过写入
+            sq_yaml.unlink(missing_ok=True)
 
             pgrep = subprocess.run(
                 ["pgrep", "-f", "Squirrel.app/Contents/MacOS/Squirrel"],
@@ -1524,16 +1717,16 @@ def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False) -> bool:
                         time.sleep(1.5)
                         break
 
+            sq_yaml.unlink(missing_ok=True)
             subprocess.run([str(squirrel_bin), "--reload"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
             reloaded = False
-            for _ in range(30):
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
                 if sq_yaml.is_file():
-                    cur_mtime = sq_yaml.stat().st_mtime
-                    if cur_mtime > pre_mtime or cur_mtime >= trigger_time - 1.0:
-                        reloaded = True
-                        break
-                time.sleep(1)
+                    reloaded = True
+                    break
+                time.sleep(0.2)
             if not reloaded:
                 log_err("❌ build/squirrel.yaml 刷新超时，分应用中英文切换可能未生效")
                 return False
@@ -1591,6 +1784,8 @@ def deploy_rime(rime_dir: Path, plat: str, quiet: bool = False) -> bool:
             [deployer_bin, "--build", str(rime_dir), shared, str(build_dir)],
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if proc.returncode != 0:
@@ -1624,6 +1819,8 @@ def reconcile_apply(
 
     返回: (exit_code, changed, remote_userdb_changed)
     """
+    global _WEASEL_STOPPED_FOR_UNLOCK
+    _WEASEL_STOPPED_FOR_UNLOCK = False
     plat = get_platform()
     rime_dir = rime_dir or get_rime_dir(plat)
     cache_dir = cache_dir or get_cache_dir(plat)
@@ -1819,16 +2016,28 @@ def reconcile_apply(
     if written_count > 0 or pruned_count > 0:
         log_info(f"🔄 对账完成：更新 {written_count} 个文件，清理 {pruned_count} 个冗余项", quiet=quiet)
 
+    weasel_stopped = _WEASEL_STOPPED_FOR_UNLOCK
+    _WEASEL_STOPPED_FOR_UNLOCK = False
+    custom_dir = is_custom_rime_dir(rime_dir, plat)
+
     if no_deploy:
+        if weasel_stopped and plat == "Windows" and not custom_dir:
+            _, server = find_weasel_bins()
+            if server and server.is_file():
+                subprocess.Popen(
+                    [str(server)],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+                )
         return 0, changed, remote_userdb_changed
 
-    custom_dir = is_custom_rime_dir(rime_dir, plat)
     artifacts_ok, _ = check_build_artifacts(rime_dir, plat, strict_frontend=not custom_dir)
-    if not changed and not force and artifacts_ok:
+    if not changed and not force and artifacts_ok and not weasel_stopped:
         log_info("✨ 配置与词库无变化且编译产物完整，跳过重新部署", quiet=quiet)
         return 0, False, remote_userdb_changed
 
-    ok = deploy_rime(rime_dir, plat, quiet=quiet)
+    ok = deploy_rime(rime_dir, plat, quiet=quiet, force=force)
     return (0 if ok else 1), changed, remote_userdb_changed
 
 
@@ -1852,7 +2061,22 @@ class SyncFileLock:
 
     def acquire(self) -> bool:
         self.lock_path.parent.mkdir(parents=True, exist_ok=True)
-        self._fp = self.lock_path.open("a+", encoding="utf-8")
+        if os.name == "nt":
+            try:
+                if not self.lock_path.is_file() or self.lock_path.stat().st_size == 0:
+                    with self.lock_path.open("ab") as init_fp:
+                        if init_fp.tell() == 0:
+                            init_fp.write(b"0")
+                            init_fp.flush()
+            except OSError:
+                pass
+            try:
+                self._fp = self.lock_path.open("r+b")
+            except OSError:
+                self._fp = None
+                return False
+        else:
+            self._fp = self.lock_path.open("a+", encoding="utf-8")
         try:
             if os.name == "nt":
                 self._fp.seek(0)
@@ -2029,6 +2253,8 @@ def _has_dirty_non_private_tracked_changes(repo_root: Path = REPO_ROOT) -> bool:
         ["git", "-C", str(repo_root), "status", "--porcelain", "-z"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if proc.returncode != 0:
@@ -2109,6 +2335,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                     ["git", "-C", str(REPO_ROOT), "pull", "--rebase", "--autostash", "origin", "main"],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 if pull_proc.returncode != 0:
@@ -2125,6 +2353,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                         ["git", "-C", str(REPO_ROOT), "add", "private/"],
                         capture_output=True,
                         text=True,
+                        encoding="utf-8",
+                        errors="replace",
                         check=False,
                     )
                     if add_proc.returncode != 0:
@@ -2142,6 +2372,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                             ["git", "-C", str(REPO_ROOT), "commit", "-m", commit_msg],
                             capture_output=True,
                             text=True,
+                            encoding="utf-8",
+                            errors="replace",
                             check=False,
                         )
                         if c_proc.returncode != 0:
@@ -2154,6 +2386,8 @@ def cmd_sync(args: argparse.Namespace) -> int:
                                 ["git", "-C", str(REPO_ROOT), "push", "origin", "main"],
                                 capture_output=True,
                                 text=True,
+                                encoding="utf-8",
+                                errors="replace",
                                 check=False,
                             )
                             if p_proc.returncode == 0:
@@ -2244,7 +2478,7 @@ def _unlock_or_setup_key(auto: bool, reset_key: bool, rime_dir: Path) -> Optiona
     print("=" * 56)
 
     while True:
-        pw = getpass.getpass("🔑 请输入同步密码（留空跳过加密）: ").strip()
+        pw = getpass.getpass("[Key] 请输入同步密码（留空跳过加密）: ").strip()
         if not pw:
             print("⚠️ 已跳过密钥设置。")
             return None
@@ -2260,7 +2494,7 @@ def _unlock_or_setup_key(auto: bool, reset_key: bool, rime_dir: Path) -> Optiona
                 print("❌ 密码错误，无法解密仓库中的现有密文，请重试！")
                 continue
         else:
-            pw2 = getpass.getpass("🔑 请再次输入同步密码以确认: ").strip()
+            pw2 = getpass.getpass("[Key] 请再次输入同步密码以确认: ").strip()
             if pw != pw2:
                 print("❌ 两次输入不一致，请重新输入！")
                 continue
@@ -2276,6 +2510,8 @@ def _smudge_locked_tracked_private_files() -> None:
         ["git", "-C", str(REPO_ROOT), "ls-files", "private/"],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if proc.returncode != 0:
@@ -2305,7 +2541,8 @@ def _smudge_locked_tracked_private_files() -> None:
 
 def _install_frontend_if_missing(plat: str) -> None:
     if plat == "Darwin":
-        if find_squirrel_app():
+        was_installed = find_squirrel_app() is not None
+        if was_installed:
             log_info("✅ 检测到已安装 Squirrel (鼠须管)")
         else:
             log_info("🔍 未检测到 Squirrel，正在尝试自动安装...")
@@ -2315,10 +2552,12 @@ def _install_frontend_if_missing(plat: str) -> None:
                 log_err("⚠️ 未安装 Homebrew，请手动从 https://github.com/rime/squirrel/releases 安装 Squirrel。")
         app = find_squirrel_app()
         if app:
-            sq_bin = app / "Contents" / "MacOS" / "Squirrel"
-            if sq_bin.is_file():
-                subprocess.run([str(sq_bin), "--register-input-source"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-                subprocess.run([str(sq_bin), "--enable-input-source"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+            already_enabled = was_installed and _is_macos_squirrel_enabled()
+            if not already_enabled:
+                sq_bin = app / "Contents" / "MacOS" / "Squirrel"
+                if sq_bin.is_file():
+                    subprocess.run([str(sq_bin), "--register-input-source"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+                    subprocess.run([str(sq_bin), "--enable-input-source"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     elif plat == "Windows":
         deployer, _ = find_weasel_bins()
         if deployer:
@@ -2387,19 +2626,22 @@ def _install_fonts_if_missing(plat: str) -> None:
             log_info("✅ Windows 字体已安装，跳过。")
             return
         user_fonts.mkdir(parents=True, exist_ok=True)
-        reg_cmds: List[str] = []
+        ps_lines: List[str] = [
+            "$regPath = 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'",
+            "if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }",
+        ]
         for ff in missing:
             dst = user_fonts / ff.name
             shutil.copy2(ff, dst)
             ext_label = "OpenType" if ff.suffix.lower() == ".otf" else "TrueType"
             reg_names = WINDOWS_FONT_REGISTRY_MAP.get(ff.name, [f"{ff.stem} ({ext_label})"])
+            ps_path = str(dst).replace("'", "''")
             for rname in reg_names:
-                reg_cmds.append(
-                    f'Set-ItemProperty -Path "HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts" '
-                    f'-Name "{rname}" -Value "{dst}" -Force -ErrorAction SilentlyContinue'
+                ps_name = rname.replace("'", "''")
+                ps_lines.append(
+                    f"Set-ItemProperty -Path $regPath -Name '{ps_name}' -Value '{ps_path}' -Force -ErrorAction SilentlyContinue"
                 )
-        ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell.exe"
-        subprocess.run([ps_exe, "-NoProfile", "-NonInteractive", "-Command", "; ".join(reg_cmds)], check=False)
+        _run_powershell_encoded("\n".join(ps_lines) + "\n", timeout=30)
         log_info(f"🔤 已安装并精准注册 {len(missing)} 个字体文件！")
     else:
         dst_dir = Path.home() / ".local" / "share" / "fonts"
@@ -2513,20 +2755,39 @@ def _setup_background_automation(plat: str, rime_dir: Path) -> None:
         subprocess.run(["launchctl", "load", str(plist_dst)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         log_info(f"⚡ 已激活 macOS launchd 定时拉取与监听服务 (WatchPath: sync/{local_id}, StartInterval: 3600s)")
     elif plat == "Windows":
-        # 彻底清理旧版死循环守护脚本与快捷方式
+        # 彻底清理旧版死循环守护脚本与快捷方式，并解析用户 Startup 目录
         ps_cleanup = (
-            '$startup = [Environment]::GetFolderPath("Startup"); '
-            'Remove-Item -Path (Join-Path $startup "RimeSyncWatcher.vbs") -Force -ErrorAction SilentlyContinue; '
-            'Remove-Item -Path (Join-Path $startup "RimeSyncWatcher.lnk") -Force -ErrorAction SilentlyContinue; '
-            f'Remove-Item -Path "{rime_dir / "RimeSyncWatcher.vbs"}" -Force -ErrorAction SilentlyContinue; '
-            'Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "sync_watcher\\.ps1" } | '
-            'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }; '
-            'schtasks /delete /tn "RimeSyncWatcher" /f 2>$null | Out-Null'
+            "$startup = [Environment]::GetFolderPath('Startup')\n"
+            "Remove-Item -Path (Join-Path $startup 'RimeSyncWatcher.vbs') -Force -ErrorAction SilentlyContinue\n"
+            "Remove-Item -Path (Join-Path $startup 'RimeSyncWatcher.lnk') -Force -ErrorAction SilentlyContinue\n"
+            "if ($env:_RIME_LEGACY_VBS) {\n"
+            "    Remove-Item -Path $env:_RIME_LEGACY_VBS -Force -ErrorAction SilentlyContinue\n"
+            "}\n"
+            "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'sync_watcher\\.ps1' } | "
+            "ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\n"
+            "schtasks /delete /tn 'RimeSyncWatcher' /f 2>$null | Out-Null\n"
+            "if ($startup) {\n"
+            "    [Console]::Out.Write([Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($startup)))\n"
+            "}\n"
         )
-        ps_exe = shutil.which("pwsh") or shutil.which("powershell") or "powershell.exe"
-        subprocess.run([ps_exe, "-NoProfile", "-NonInteractive", "-Command", ps_cleanup], check=False)
+        cleanup_env = dict(os.environ)
+        cleanup_env["_RIME_LEGACY_VBS"] = str(rime_dir / "RimeSyncWatcher.vbs")
+        cleanup_proc = _run_powershell_encoded(ps_cleanup, env=cleanup_env, timeout=30)
 
-        # 注册干净的每小时 + 登录自动拉取计划任务
+        startup_dir: Optional[Path] = None
+        if cleanup_proc.returncode == 0 and cleanup_proc.stdout.strip():
+            try:
+                startup_str = base64.b64decode(cleanup_proc.stdout.strip().encode("ascii")).decode("utf-8").strip()
+                if startup_str:
+                    startup_dir = Path(startup_str)
+            except Exception:
+                startup_dir = None
+        if startup_dir is None:
+            appdata = os.environ.get("APPDATA")
+            if appdata:
+                startup_dir = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
+
+        # 注册干净的每小时 + 登录自动拉取计划任务（无管理员权限时登录触发平滑回退为一次性 Startup VBS）
         rime_ps1 = REPO_ROOT / "rime.ps1"
         task_cmd = f'powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{rime_ps1}" sync -Auto'
         subprocess.run(
@@ -2535,13 +2796,36 @@ def _setup_background_automation(plat: str, rime_dir: Path) -> None:
             stderr=subprocess.DEVNULL,
             check=False,
         )
-        subprocess.run(
+        logon_proc = subprocess.run(
             ["schtasks", "/create", "/tn", "RimeConfigLogonSync", "/tr", task_cmd, "/sc", "onlogon", "/f"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
         )
-        log_info("⚡ 已清理旧版 Windows 监听进程并注册 RimeConfigPullSync / RimeConfigLogonSync 计划任务")
+        logon_vbs = (startup_dir / "RimeConfigLogonSync.vbs") if startup_dir else None
+        if logon_proc.returncode == 0:
+            if logon_vbs and logon_vbs.exists():
+                try:
+                    logon_vbs.unlink()
+                except OSError:
+                    pass
+            log_info("⚡ 已清理旧版 Windows 监听进程并注册 RimeConfigPullSync / RimeConfigLogonSync 计划任务")
+        else:
+            if logon_vbs is not None:
+                try:
+                    logon_vbs.parent.mkdir(parents=True, exist_ok=True)
+                    vbs_cmd = task_cmd.replace('"', '""')
+                    vbs_content = f'CreateObject("WScript.Shell").Run "{vbs_cmd}", 0, False\r\n'
+                    vbs_enc = "ascii" if vbs_content.isascii() else "utf-16"
+                    logon_vbs.write_text(vbs_content, encoding=vbs_enc)
+                    log_info(
+                        "⚡ 已清理旧版 Windows 监听进程，注册每小时计划任务 RimeConfigPullSync，"
+                        "并写入一次性登录触发器 RimeConfigLogonSync.vbs（标准用户模式）"
+                    )
+                except OSError as exc:
+                    log_err(f"⚠️ 写入登录启动项 RimeConfigLogonSync.vbs 失败: {exc}")
+            else:
+                log_info("⚡ 已清理旧版 Windows 监听进程并注册每小时计划任务 RimeConfigPullSync")
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -2575,6 +2859,8 @@ def cmd_init(args: argparse.Namespace) -> int:
         cache_dir=cache_dir,
     )
     if rc == 0:
+        if plat == "Darwin" and not custom_dir:
+            _select_macos_squirrel_input_source(quiet=False)
         log_info("🎉 Rime 初始化与首次对账部署全部完成！")
     return rc
 
@@ -2588,6 +2874,8 @@ def _git_config_get(key: str) -> str:
         ["git", "-C", str(REPO_ROOT), "config", "--local", "--get", key],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return proc.stdout.strip() if proc.returncode == 0 else ""
@@ -2725,7 +3013,25 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _configure_utf8_stdio(include_stdout: bool = True) -> None:
+    streams = (sys.stdout, sys.stderr) if include_stdout else (sys.stderr,)
+    for stream in streams:
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main(argv: Optional[List[str]] = None) -> int:
+    raw_args = list(argv) if argv is not None else sys.argv[1:]
+    is_binary_filter = (
+        any(a in ("git-clean", "git-smudge", "git-textconv") for a in raw_args)
+        and not any(a in ("-h", "--help") for a in raw_args)
+    )
+    _configure_utf8_stdio(include_stdout=not is_binary_filter)
+
     parser = build_parser()
     args = parser.parse_args(argv)
     return int(args.func(args))

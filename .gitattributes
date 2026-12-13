@@ -1,3 +1,5 @@
 # 个人私有目录采用确定性透明加密 (AES-256-CTR + HMAC-SIV)，未改动文件零 diff
 private/** filter=rime-crypt diff=rime-crypt -text
 .gitattributes !filter !diff
+*.ps1 text eol=crlf
+*.sh text eol=lf
