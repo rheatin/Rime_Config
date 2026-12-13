@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-06T13:15:00Z",
+  "updated_at": "2026-12-13T17:04:07Z",
   "frameworks": {
     "rime-frost": {
       "repo": "https://github.com/gaboolic/rime-frost.git",
       "branch": "master",
-      "commit": "bfe0b3f918abc100283f452a671ed9d12a604950",
-      "archive_url": "https://github.com/gaboolic/rime-frost/archive/bfe0b3f918abc100283f452a671ed9d12a604950.tar.gz"
+      "commit": "173f3f6fdeb3ac0dde102339b161cd15ec301d0c",
+      "archive_url": "https://github.com/gaboolic/rime-frost/archive/173f3f6fdeb3ac0dde102339b161cd15ec301d0c.tar.gz"
     },
     "rime-ice": {
       "repo": "https://github.com/iDvel/rime-ice.git",
       "branch": "main",
-      "commit": "88bf44d41b4f33ed2578b896e9d9606b572f7592",
-      "archive_url": "https://github.com/iDvel/rime-ice/archive/88bf44d41b4f33ed2578b896e9d9606b572f7592.tar.gz"
+      "commit": "31ab2d1b4d0b12e94ec7346d9994998c4b02ff25",
+      "archive_url": "https://github.com/iDvel/rime-ice/archive/31ab2d1b4d0b12e94ec7346d9994998c4b02ff25.tar.gz"
     }
   },
   "assets": {
@@ -20,7 +20,7 @@
       "name": "wanxiang-lts-zh-hans.gram",
       "release_api": "https://api.github.com/repos/amzxyz/rime-wanxiang-data/releases/tags/LTS",
       "url": "https://github.com/amzxyz/rime-wanxiang-data/releases/download/LTS/wanxiang-lts-zh-hans.gram",
-      "sha256": "9f521bdb673cd6b75d48c720955b4fdccc0dcdf746bde605b810026e54448a2f"
+      "sha256": "8faf066988a00fdd31e0d80f231e0b8db8ea78f3412b3214c700fd3ebb53af0e"
     },
     "moetype": {
       "name": "toneless_moe.dict.yaml",
